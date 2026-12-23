@@ -1,0 +1,9 @@
+[submodule "third_party/codex"]
+	path = third_party/codex
+	url = https://github.com/openai/codex
+[submodule "third_party/claude-code"]
+	path = third_party/claude-code
+	url = https://github.com/anthropics/claude-code
+[submodule "third_party/paseo"]
+	path = third_party/paseo
+	url = https://github.com/getpaseo/paseo

@@ -1,0 +1,20 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+case "${1:-link}" in
+  stop) exec tailscale serve --https=443 off ;;
+  start)
+    [[ -s .society/serve.conf ]] || { echo 'Configure .society/serve.conf first' >&2; exit 1; }
+    tailscale serve --bg --https=443 http://127.0.0.1:42818 ;;
+  link) ;;
+  *) echo 'Usage: scripts/remote start|link|stop' >&2; exit 2 ;;
+esac
+read -r domain owner < .society/serve.conf
+tailscale serve status --json | python3 -c '
+import json, sys
+config=json.load(sys.stdin)
+host=sys.argv[1]+":443"
+if config.get("AllowFunnel",{}).get(host) or config.get("Web",{}).get(host,{}).get("Handlers",{}).get("/",{}).get("Proxy","").rstrip("/")!="http://127.0.0.1:42818":
+    sys.exit("Private HTTPS is not active for Society.")
+' "$domain"
+printf 'https://%s/#%s\n' "$domain" "$(<.society/chat.key)"

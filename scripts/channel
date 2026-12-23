@@ -1,0 +1,53 @@
+#!/bin/zsh
+# Launch a per-login macOS service without relying on a terminal or chat session.
+set -eu
+cd "${0:A:h:h}"
+umask 077
+home="$PWD/.society"
+label="local.agent-society.channel"
+domain="gui/$(id -u)"
+plist="$home/$label.plist"
+case "${1:-status}" in
+  stop) launchctl bootout "$domain/$label"; exit ;;
+  status) launchctl print "$domain/$label" | grep 'state = '; cat "$home/channel.url"; exit ;;
+  start) ;;
+  *) echo 'Usage: scripts/channel start|status|stop' >&2; exit 2 ;;
+esac
+for f in you codex claude; do
+  [[ -r "$home/$f" ]] || { echo "Register $f first." >&2; exit 1; }
+done
+if launchctl print "$domain/$label" >/dev/null 2>&1; then
+  echo 'Already running. Stop the service before updating.'
+  exit 1
+fi
+cp target/debug/society "$home/channel-bin.new"
+mv "$home/channel-bin.new" "$home/channel-bin"
+plutil -create xml1 "$plist"
+plutil -insert Label -string "$label" "$plist"
+plutil -insert WorkingDirectory -string "$PWD" "$plist"
+plutil -insert ProgramArguments -array "$plist"
+i=0
+peers=(--peer "$home/codex" --peer "$home/claude")
+if [[ -r "$home/nova" ]]; then peers+=(--peer "$home/nova"); fi
+for arg in "$home/channel-bin" --home "$home" --identity "$home/you" chat "${peers[@]}"; do
+  plutil -insert "ProgramArguments.$i" -string "$arg" "$plist"
+  (( i += 1 ))
+done
+plutil -insert EnvironmentVariables -dictionary "$plist"
+if [[ -s "$home/serve.conf" ]]; then
+  plutil -insert EnvironmentVariables.SOCIETY_SERVE -string "$(<"$home/serve.conf")" "$plist"
+fi
+plutil -insert EnvironmentVariables.PATH -string "$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$plist"
+plutil -insert KeepAlive -bool YES "$plist"
+plutil -insert StandardOutPath -string "$home/channel.url" "$plist"
+plutil -insert StandardErrorPath -string "$home/channel.log" "$plist"
+: > "$home/channel.url"
+: > "$home/channel.log"
+launchctl bootstrap "$domain" "$plist"
+for i in {1..50}; do
+  if [[ -s "$home/channel.url" ]]; then cat "$home/channel.url"; exit; fi
+  sleep .1
+done
+cat "$home/channel.log" >&2
+launchctl bootout "$domain/$label"
+exit 1
